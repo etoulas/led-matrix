@@ -1,6 +1,6 @@
 """Built-in 3x5 pixel font. No files, no Pillow: works on every backend.
 
-Uppercase only (lowercase is drawn as uppercase). Use `scale` for bigger text.
+Uppercase only (lowercase is drawn as uppercase), plus Ä Ö Ü. Use `scale` for bigger text.
 For other sizes use a BDF font from ctx.fonts_dir with rgbmatrix.graphics.
 """
 
@@ -62,6 +62,9 @@ _GLYPHS_SRC = {
     "'": ".#. .#. ... ... ...",
     "%": "#.# ..# .#. #.. #.#",
     "°": ".#. #.# .#. ... ...",
+    "Ä": "#.# ... ### #.# #.#",  # umlauts: two dots over a shortened letter
+    "Ö": "#.# ... ### #.# ###",
+    "Ü": "#.# ... #.# #.# ###",
 }
 
 

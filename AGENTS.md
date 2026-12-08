@@ -215,6 +215,15 @@ From the git history of `weather/` and `word-clock/`, plus the vendor docs:
     smoother than a missed target. `santa` at 15 fps: 11.7 fps, 54 ms render, every third frame
     late. At 12 fps: 11.5 fps, 33 ms render, about 2.5 % late (60 s window). Render time also drops,
     because the refresh thread and the render compete less for the single core.
+- **Mac timings don't scale evenly to the Pi.** With `santa3d` (2026-12-09), the same Python
+  ran about **110x** slower on the Pi in `setup()` (baking: 11.2 s vs 0.1 s) but about **1400x**
+  slower inside `render()` (live 3D: 431 ms vs 0.3 ms), because the refresh thread is busy on
+  the single core while render runs. Budget `render()` at roughly 1 ms of Pi time per µs of Mac time.
+- **Precalc like a demo.** If a scene can be made periodic, bake its frames in `setup()`
+  (before the matrix exists) into per-frame `(x, y, r, g, b)` lists. `render()` is then just
+  `Clear()` plus the `SetPixel` calls. `santa3d` went from 2.3 to 11.9 fps (render 431 → 26 ms) for
+  11 s of startup and a few MB of RAM. Tune every rate so a whole number of cycles fits the loop,
+  and test that the frame after the last one equals frame 0.
 - **Root is required.** Without root the library falls back to `/dev/gpiomem` with flicker and
   colour degradation. `deploy.sh` and the unit run as root, and `-B` stops Python from writing
   root-owned `__pycache__` directories into pi's tree (they would break `rsync --delete`).
@@ -295,5 +304,5 @@ Add a test in `tests/` that renders on `HeadlessCanvas`, and check a PNG via
 
 ## Open questions
 
-- `hello` reaches 14.4 of 15 fps and `santa` about 12 of 12. Would 7 bits buy headroom for busier plugins without visible banding? Not tested yet.
+- `hello` reaches 14.4 of 15 fps, and `santa` and `santa3d` about 12 of 12. Would 7 bits buy headroom for busier plugins without visible banding? Not tested yet.
 - Is 1-Wire off? (`w1_gpio` was not flagged by preflight so far, which only warns when the module is loaded.)

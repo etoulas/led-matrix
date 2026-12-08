@@ -13,6 +13,7 @@ from ledpanel.preflight import PreflightError, ensure_module_unloaded
 from ledpanel.runner import Runner
 from plugins.hello import HelloPlugin
 from plugins.santa import SantaPlugin
+from plugins.santa3d import Santa3DPlugin, _sleigh
 
 
 def ctx(**options: str) -> PluginContext:
@@ -244,3 +245,79 @@ def test_santa_directions_mirror():
 @pytest.mark.parametrize("n", ["1", "4"])
 def test_santa_reindeer_count(n):
     assert _santa_frame(3.0, reindeer=n, scene="none").lit() > 50
+
+
+# --- santa3d ----------------------------------------------------------------
+
+
+def _santa3d_frame(t: float, **options: str) -> HeadlessCanvas:
+    plugin = load_plugin("santa3d")
+    plugin.setup(ctx(**options))
+    canvas = HeadlessCanvas(64, 64)
+    canvas.Fill(9, 9, 9)  # stale content must be cleared by render()
+    plugin.render(canvas, t)
+    return canvas
+
+
+def test_santa3d_renders_deterministically_within_budget():
+    assert "santa3d" in available_plugins()
+    a, b = _santa3d_frame(2.0), _santa3d_frame(2.0)
+    assert a.pixels == b.pixels
+    assert all(p != (9, 9, 9) for row in a.pixels for p in row)
+    # A whole orbit stays in the sparse SetPixel league (see AGENTS.md).
+    plugin = load_plugin("santa3d")
+    plugin.setup(ctx())
+    lit = []
+    for i in range(0, 200, 5):
+        canvas = HeadlessCanvas(64, 64)
+        plugin.render(canvas, i / 10)
+        lit.append(canvas.lit())
+    assert 200 < min(lit) and max(lit) < 600
+
+
+def test_santa3d_team_is_seen_from_changing_sides():
+    plugin = load_plugin("santa3d")
+    assert isinstance(plugin, Santa3DPlugin)
+    plugin.setup(ctx())
+    loop = plugin.loop
+    frames = [_santa3d_frame(f * loop, scene="none", text="") for f in (0.0, 0.25, 0.5, 0.75)]
+    assert all(f.lit() > 40 for f in frames)
+    assert frames[0].lit() > 1.5 * frames[2].lit()  # near pass vs far side of the orbit
+
+
+def test_santa3d_backface_culling_hides_far_sides():
+    plugin = load_plugin("santa3d")
+    assert isinstance(plugin, Santa3DPlugin)
+    plugin.setup(ctx())
+    sleigh = plugin.team[0]
+    total = sum(len(pts) for _, pts in sleigh.by_view[0])
+    everything = sum(len(pts) for _, pts in _sleigh().groups())
+    assert total < everything
+
+
+def test_santa3d_scroller_and_scene_options():
+    bare = _santa3d_frame(12.0, scene="none", text="")
+    assert _santa3d_frame(12.0, scene="none").lit() > bare.lit() + 30
+    assert _santa3d_frame(12.0, scene="sky", text="").lit() > bare.lit()
+    with pytest.raises(ValueError):
+        _santa3d_frame(0.0, scene="disco")
+
+
+@pytest.mark.parametrize("n", ["1", "2", "7"])
+def test_santa3d_reindeer_count(n):
+    plugin = load_plugin("santa3d")
+    assert isinstance(plugin, Santa3DPlugin)
+    plugin.setup(ctx(reindeer=n))
+    assert len(plugin.team) == 1 + int(n)
+    assert len(plugin.reins) >= int(n)
+    assert _santa3d_frame(0.0, reindeer=n, scene="none", text="").lit() > 40
+
+
+@pytest.mark.parametrize("options", [{}, {"reindeer": "6", "speed": "9"}])
+def test_santa3d_baked_loop_is_seamless(options):
+    # The 3D scene is baked in setup(); the frame after the last one must equal frame 0.
+    plugin = load_plugin("santa3d")
+    assert isinstance(plugin, Santa3DPlugin)
+    plugin.setup(ctx(**options))
+    assert len(plugin.frames) % 16 == 0
+    assert set(plugin._bake(plugin.loop)) == set(plugin.frames[0])

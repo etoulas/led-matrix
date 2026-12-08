@@ -12,6 +12,9 @@ Plugins so far:
 - `santa`: Santa's sleigh and reindeer (Rudolph leading) fly across a starry winter night, over
   snowy hills and a little house. Options: `speed`, `pause`, `reindeer`, `direction`, `scene`
   (see the docstring in `src/plugins/santa/__init__.py`).
+- `santa3d`: the same team as a demo scene 3D dot-vector object, lit by the moon and banking
+  around an orbit through falling 3D snow, above a dot floor, with a rainbow sine scroller.
+  Options: `speed`, `reindeer` (1..7), `scene`, `text` (see `src/plugins/santa3d/__init__.py`).
 
 ## Workflow
 
@@ -28,6 +31,7 @@ uv run src/main.py --plugin hello             # emulator: open http://localhost:
 ./deploy.sh                                   # sync + (re)start the hello plugin
 ./deploy.sh --plugin hello --led-brightness 30 --opt line1=HI
 ./deploy.sh --plugin santa --opt reindeer=4
+./deploy.sh --plugin santa3d --opt text="HAPPY HOLIDAYS"
 ./deploy.sh logs                              # what is it doing?
 ./deploy.sh stop                              # panel off
 ```
