@@ -76,7 +76,7 @@ cmd_logs() {
 
 cmd_status() {
   remote "
-    echo -n 'dev process: '; pgrep -af '$PROC_RE' || echo none
+    echo -n 'app process: '; pgrep -af '$PROC_RE' || echo none
     echo -n 'service:     '; systemctl is-active $SERVICE 2>/dev/null || true
     echo -n 'snd_bcm2835: '; grep -q '^snd_bcm2835 ' /proc/modules && echo LOADED || echo 'not loaded'
     echo -n 'throttled:   '; (vcgencmd get_throttled 2>/dev/null || /opt/vc/bin/vcgencmd get_throttled 2>/dev/null || echo n/a)
