@@ -10,6 +10,8 @@
 #   ./deploy.sh bootstrap                one-time: copy prebuilt rgbmatrix bindings + fonts into vendor/
 #   ./deploy.sh service-install          install/enable systemd unit (args in /etc/default/led-app)
 #   ./deploy.sh service-restart          sync + systemctl restart
+#   ./deploy.sh service-disable          stop now and don't start on boot (unit stays installed)
+#   ./deploy.sh service-enable           start on boot again, and start now
 #   ./deploy.sh service-remove           disable and remove the unit
 #
 # Env overrides: LED_HOST (default retropie), LED_REMOTE_DIR, LED_MATRIX_SRC.
@@ -116,6 +118,14 @@ cmd_service_restart() {
   remote "sudo pkill -TERM -f '$PROC_RE' || true; sudo systemctl restart $SERVICE; sleep 6; systemctl --no-pager status $SERVICE | head -n 15"
 }
 
+cmd_service_disable() {
+  remote "sudo systemctl disable --now $SERVICE && echo \"$SERVICE: \$(systemctl is-enabled $SERVICE 2>/dev/null), \$(systemctl is-active $SERVICE 2>/dev/null)\""
+}
+
+cmd_service_enable() {
+  remote "sudo systemctl enable --now $SERVICE && echo \"$SERVICE: \$(systemctl is-enabled $SERVICE 2>/dev/null), \$(systemctl is-active $SERVICE 2>/dev/null)\""
+}
+
 cmd_service_remove() {
   remote "sudo systemctl disable --now $SERVICE 2>/dev/null || true
     sudo rm -f /etc/systemd/system/$SERVICE.service && sudo systemctl daemon-reload && echo removed"
@@ -132,8 +142,10 @@ case "$cmd" in
   bootstrap) cmd_bootstrap ;;
   service-install) cmd_service_install ;;
   service-restart) cmd_service_restart ;;
+  service-disable) cmd_service_disable ;;
+  service-enable) cmd_service_enable ;;
   service-remove) cmd_service_remove ;;
-  -h|--help|help) sed -n '2,16p' "$0" ;;
+  -h|--help|help) sed -n '2,18p' "$0" ;;
   -*) cmd_run "$cmd" "$@" ;;  # './deploy.sh --plugin hello' == './deploy.sh run --plugin hello'
   *) echo "unknown command: $cmd (try --help)" >&2; exit 2 ;;
 esac

@@ -64,6 +64,8 @@ uv run scripts/snapshot.py hello --at 0 1 2 -o /tmp/hello.png  # render frames t
 | `./deploy.sh bootstrap` | **one-time**: copy prebuilt `rgbmatrix` package and BDF fonts into `~/led-app/vendor/` and test the import |
 | `./deploy.sh service-install` | install and enable `systemd/led-app.service`; args live in `/etc/default/led-app` (`LED_ARGS=...`) |
 | `./deploy.sh service-restart` | sync, then `systemctl restart led-app` |
+| `./deploy.sh service-disable` | stop now and don't start on boot (unit stays installed) |
+| `./deploy.sh service-enable` | start on boot again, and start now |
 | `./deploy.sh service-remove` | disable and remove the unit |
 
 Env overrides: `LED_HOST` (default `retropie`), `LED_REMOTE_DIR` (`/home/pi/led-app`),
@@ -79,6 +81,10 @@ INFO ledpanel.runner: stats: 14.8 fps (target 15.0), render avg 31.2 ms, late fr
 
 Use **dev mode** (`./deploy.sh run`) while iterating. The systemd service is for
 "stable, start on boot". Both stop each other, because only one process may drive the GPIO pins.
+
+**Current state (2026-12-08): the unit is installed but boot autostart is disabled**, at the user's
+request. With the panel running from boot, the single-core Pi becomes very slow to log in to over
+SSH. Re-enable with `./deploy.sh service-enable` only when the user asks.
 
 ## Hardware
 
@@ -202,8 +208,13 @@ From the git history of `weather/` and `word-clock/`, plus the vendor docs:
 - **Root is required.** Without root the library falls back to `/dev/gpiomem` with flicker and
   colour degradation. `deploy.sh` and the unit run as root, and `-B` stops Python from writing
   root-owned `__pycache__` directories into pi's tree (they would break `rsync --delete`).
-- **RetroPie image.** On 2026-12-08 EmulationStation, RetroArch and X were *not* running
-  (tty1 shows only a login prompt, load 0.3, 340 MB free). But **`serial-getty@ttyAMA0` was running**:
+- **RetroPie image: EmulationStation autostarts on boot** and badly hurts panel performance. An
+  earlier check (load 0.3, no ES) only caught a moment when it wasn't running. After the next reboot
+  it was there again, and the user killed it with `pkill emulationstation` (temporary, until the
+  next boot). RetroPie starts it from `/opt/retropie/configs/all/autostart.sh` via autologin on tty1.
+  After a reboot, check for it (`pgrep -a emulationstatio`; the process name is truncated) before
+  judging performance. Disabling it permanently is the user's call.
+  **`serial-getty@ttyAMA0` was also running**:
   a login console on the UART, whose RX pin (GPIO 15) is the panel's E line.
 - **Pi services changed by the user (2026-12-08), all reversible:**
   - `sudo systemctl mask --now serial-getty@ttyAMA0.service`. Use **mask**, not disable: systemd's
