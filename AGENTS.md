@@ -204,9 +204,16 @@ From the git history of `weather/` and `word-clock/`, plus the vendor docs:
   root-owned `__pycache__` directories into pi's tree (they would break `rsync --delete`).
 - **RetroPie image.** On 2026-12-08 EmulationStation, RetroArch and X were *not* running
   (tty1 shows only a login prompt, load 0.3, 340 MB free). But **`serial-getty@ttyAMA0` was running**:
-  a login console on the UART, whose RX pin (GPIO 15) is the panel's E line. Disabling it is
-  pending the user's decision. Also running: `triggerhappy` and `cron` (both on hzeller's flicker
-  list), plus Samba and avahi.
+  a login console on the UART, whose RX pin (GPIO 15) is the panel's E line.
+- **Pi services changed by the user (2026-12-08), all reversible:**
+  - `sudo systemctl mask --now serial-getty@ttyAMA0.service`. Use **mask**, not disable: systemd's
+    getty generator recreates the unit at every boot from `console=serial0,115200` in
+    `/boot/cmdline.txt`. Undo with `sudo systemctl unmask serial-getty@ttyAMA0`.
+  - `sudo systemctl disable --now triggerhappy.service triggerhappy.socket`. It's a hotkey daemon
+    for input devices, useless here and on hzeller's flicker list. Undo with `enable --now`.
+  - Deliberately left alone: the kernel console on the UART (`console=serial0,115200` in
+    `/boot/cmdline.txt`, mostly boot messages, before the app runs), `cron`, Samba, avahi.
+    Don't change these without asking.
 
 ## Plugins
 
@@ -268,4 +275,4 @@ Add a test in `tests/` that renders on `HeadlessCanvas`, and check a PNG via
 ## Open questions
 
 - `hello` reaches 12.9 of 15 fps. 7 bits or a lighter plugin could close the gap; not needed yet.
-- Disable `serial-getty@ttyAMA0` and `triggerhappy`? (The user decides.) Is 1-Wire off?
+- Is 1-Wire off? (`w1_gpio` was not flagged by preflight so far, which only warns when the module is loaded.)
