@@ -205,6 +205,16 @@ From the git history of `weather/` and `word-clock/`, plus the vendor docs:
     fixed cost of clearing the image plus the full copy lost: 12.9 fps, 72 ms.
   - Never compute glyphs or geometry per frame. The first `hello`, which did, took 159 ms at 11 bits.
   - A full 64x64 frame via Python `SetPixel` (about 15,000 px/s) caps out at about 3 fps.
+  - **A full-frame `SetImage` is not free either.** With `santa` (2026-12-09), replacing
+    `Clear()` plus about 195 static `SetPixel` calls with one `SetImage` of a pre-baked background raised
+    render time from 54 to 71 ms. A 64x64 `SetImage` costs about as much as 350-400 `SetPixel` calls,
+    so it only pays off above that many changed pixels per frame.
+  - Per-frame maths (a few dozen `sin`/hash calls) is minor next to `SetPixel`: moving it into
+    lookup tables took `santa` only from 59 to 54 ms. Count `SetPixel` calls first.
+  - If `late frames` stays high, lower the plugin's `fps` a little: evenly paced frames look
+    smoother than a missed target. `santa` at 15 fps: 11.7 fps, 54 ms render, every third frame
+    late. At 12 fps: 11.5 fps, 33 ms render, about 2.5 % late (60 s window). Render time also drops,
+    because the refresh thread and the render compete less for the single core.
 - **Root is required.** Without root the library falls back to `/dev/gpiomem` with flicker and
   colour degradation. `deploy.sh` and the unit run as root, and `-B` stops Python from writing
   root-owned `__pycache__` directories into pi's tree (they would break `rsync --delete`).
@@ -285,5 +295,5 @@ Add a test in `tests/` that renders on `HeadlessCanvas`, and check a PNG via
 
 ## Open questions
 
-- `hello` reaches 12.9 of 15 fps. 7 bits or a lighter plugin could close the gap; not needed yet.
+- `hello` reaches 14.4 of 15 fps and `santa` about 12 of 12. Would 7 bits buy headroom for busier plugins without visible banding? Not tested yet.
 - Is 1-Wire off? (`w1_gpio` was not flagged by preflight so far, which only warns when the module is loaded.)

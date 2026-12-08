@@ -12,6 +12,7 @@ from ledpanel.plugin import Plugin, PluginContext, available_plugins, load_plugi
 from ledpanel.preflight import PreflightError, ensure_module_unloaded
 from ledpanel.runner import Runner
 from plugins.hello import HelloPlugin
+from plugins.santa import SantaPlugin
 
 
 def ctx(**options: str) -> PluginContext:
@@ -198,3 +199,48 @@ def test_main_unknown_plugin():
 
 def test_load_backend_headless():
     assert load_backend("headless").name == "headless"
+
+
+# --- santa ------------------------------------------------------------------
+
+
+def _santa_frame(t: float, **options: str) -> HeadlessCanvas:
+    plugin = load_plugin("santa")
+    plugin.setup(ctx(**options))
+    canvas = HeadlessCanvas(64, 64)
+    canvas.Fill(9, 9, 9)  # stale content must be cleared by render()
+    plugin.render(canvas, t)
+    return canvas
+
+
+def test_santa_renders_deterministically_within_budget():
+    assert "santa" in available_plugins()
+    a, b = _santa_frame(3.0), _santa_frame(3.0)
+    assert a.pixels == b.pixels
+    assert all(p != (9, 9, 9) for row in a.pixels for p in row)
+    # Sparse SetPixel path: stay in hello's league (~370 px) so the Pi 1 keeps ~15 fps.
+    assert 250 < a.lit() < 500
+
+
+def test_santa_pause_shows_only_the_scene():
+    plugin = load_plugin("santa")
+    assert isinstance(plugin, SantaPlugin)
+    plugin.setup(ctx())
+    in_pause = plugin.pass_time + 0.5
+    flying, quiet = _santa_frame(3.0), _santa_frame(in_pause)
+    assert quiet.lit() < flying.lit() - 100
+    assert _santa_frame(in_pause, scene="none").lit() == 0
+
+
+def test_santa_directions_mirror():
+    left, right = (
+        _santa_frame(3.0, direction="left", scene="none"),
+        _santa_frame(3.0, direction="right", scene="none"),
+    )
+    assert left.lit() > 100 and right.lit() > 100
+    assert left.pixels != right.pixels
+
+
+@pytest.mark.parametrize("n", ["1", "4"])
+def test_santa_reindeer_count(n):
+    assert _santa_frame(3.0, reindeer=n, scene="none").lit() > 50

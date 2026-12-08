@@ -7,7 +7,11 @@ drives the panel, and **plugins** are the things that actually run on it.
 - Controller: Raspberry Pi 1 Model B Rev 2 (RetroPie / Debian buster, Python 3.7)
 - Library: [hzeller/rpi-rgb-led-matrix](https://github.com/hzeller/rpi-rgb-led-matrix)
 
-Plugins so far: `hello` (rainbow "HELLO WORLD" with a light running around the border).
+Plugins so far:
+- `hello`: rainbow "HELLO WORLD" with a light running around the border.
+- `santa`: Santa's sleigh and reindeer (Rudolph leading) fly across a starry winter night, over
+  snowy hills and a little house. Options: `speed`, `pause`, `reindeer`, `direction`, `scene`
+  (see the docstring in `src/plugins/santa/__init__.py`).
 
 ## Workflow
 
@@ -23,6 +27,7 @@ uv run src/main.py --plugin hello             # emulator: open http://localhost:
 ./deploy.sh bootstrap                         # once: copy prebuilt bindings + fonts on the Pi
 ./deploy.sh                                   # sync + (re)start the hello plugin
 ./deploy.sh --plugin hello --led-brightness 30 --opt line1=HI
+./deploy.sh --plugin santa --opt reindeer=4
 ./deploy.sh logs                              # what is it doing?
 ./deploy.sh stop                              # panel off
 ```
