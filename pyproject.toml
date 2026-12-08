@@ -1,0 +1,43 @@
+[project]
+name = "led-matrix"
+version = "0.1.0"
+description = "Plugin-based app framework for a 64x64 RGB LED panel on a Raspberry Pi 1"
+readme = "README.md"
+# Dev environment on the Mac only. The code in src/ runs on the Pi's system
+# Python 3.7 and must stay 3.7-compatible (ruff target-version enforces syntax).
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "ty",
+    "RGBMatrixEmulator",
+    "pillow",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py37"
+line-length = 100
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N"]
+ignore = ["UP006", "UP007", "UP035", "UP045"]  # typing.List/Optional are needed on 3.7
+
+[tool.ruff.lint.isort]
+known-first-party = ["ledpanel", "plugins"]
+
+[tool.ty.environment]
+extra-paths = ["src"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/ledpanel/backend.py" = ["N802"]  # mirrors hzeller's CamelCase API

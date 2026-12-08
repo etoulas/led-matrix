@@ -1,0 +1,20 @@
+# Earlier standalone projects: kept here for reference, own git repos, not part of this repo
+/weather/
+/word-clock/
+/weather.tgz
+
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# RGBMatrixEmulator writes this into the working directory on first run
+emulator_config.json
+*.png
+!docs/**/*.png
+
+# OS / editor
+.DS_Store
+.claude/settings.local.json

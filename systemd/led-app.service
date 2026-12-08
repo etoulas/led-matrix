@@ -1,0 +1,30 @@
+# systemd unit for the LED app. Install with ./deploy.sh service-install.
+# Choose the plugin and flags in /etc/default/led-app, e.g.
+#   LED_ARGS=--plugin hello --led-brightness 40
+[Unit]
+Description=RGB LED matrix app (plugin runner)
+After=network-online.target
+Wants=network-online.target
+# Avoid a tight crash loop hammering the single-core Pi 1.
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Root is required for GPIO timing; the library drops to 'daemon' after init.
+User=root
+WorkingDirectory=/home/pi/led-app
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/default/led-app
+# snd_bcm2835 is deliberately not blacklisted, so it is back after every boot.
+# Unload it here ('-' = ignore failure; main.py's preflight checks again).
+ExecStartPre=-/sbin/modprobe -r snd_bcm2835
+ExecStart=/usr/bin/python3 /home/pi/led-app/main.py $LED_ARGS
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

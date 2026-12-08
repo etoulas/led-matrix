@@ -1,0 +1,271 @@
+# AGENTS.md
+
+Guide for coding agents (Claude Code, Codex, …) working in this repo. Read
+`ARCHITECTURE.md` for the design and `README.md` for the human overview.
+
+## What this is
+
+A small framework that drives a 64x64 RGB LED panel from a Raspberry Pi 1 and
+runs **plugins** (the fun things shown on the panel). `src/ledpanel/` is the
+foundation and `src/plugins/<name>/` holds the plugins. `hello` is the proof of concept.
+
+## Golden rules
+
+1. **The Mac repo is the source of truth.** Edit locally, deploy with
+   `./deploy.sh`. Never edit files on the Pi, and never run an agent on the Pi:
+   ARMv6 with 512 MB is unsupported and too slow.
+2. **`src/` must run on Python 3.7** (the Pi's system Python, Debian 10 "buster"):
+   - start every module with `from __future__ import annotations`
+   - no walrus (`:=`), no `match`, no positional-only `/` params, no `dict | dict`
+   - use `typing.List/Dict/Optional`, not `list[int]` *at runtime* (annotations are fine thanks to the future import)
+   - no `importlib.metadata`, `functools.cache`, `math.dist`, `str.removeprefix`
+   - runtime deps on the Pi: stdlib plus **Pillow 5.4.1** (system package). It is old: there is no
+     `ImageDraw.textbbox` or `ImageFont.getbbox` (use `textsize`), and no `Image.Resampling` (use `Image.NEAREST`).
+     No other third-party packages and no venv, because the app runs under `sudo`.
+   `ruff` (target `py37`) catches most syntax issues. Nothing on the Mac executes 3.7, so think about it.
+3. **Never rebuild the rpi-rgb-led-matrix bindings on the Pi.** They are already
+   built in `/home/pi/projects/rpi-rgb-led-matrix`. `./deploy.sh bootstrap` copies
+   them into `~/led-app/vendor/` (it takes seconds, while a rebuild takes a very long time on a Pi 1).
+4. **Do not blacklist `snd_bcm2835` permanently.** The user decided against it.
+   Preflight (`ledpanel/preflight.py`) and the systemd `ExecStartPre` unload it
+   for the current boot instead.
+5. **Do not touch `weather/` or `word-clock/`.** They are earlier standalone projects
+   (own git repos, gitignored here), kept as reference. Porting them to plugins
+   needs a dedicated session.
+6. You cannot see the panel. Verify with tests, a PNG snapshot, the emulator,
+   and the Pi's log (`READY` line, `stats:` lines, no tracebacks). Ask the user
+   to look at the panel for anything visual.
+
+## Commands
+
+### Local (Mac): fast loop, no hardware
+
+```bash
+uv sync                                   # dev deps: pytest, ruff, ty, RGBMatrixEmulator, pillow
+uv run pytest                             # tests (headless backend)
+uv run ruff check src tests scripts && uv run ruff format src tests scripts
+uv run ty check src tests
+
+uv run src/main.py --backend headless --duration 3          # smoke run, logs only
+uv run src/main.py --plugin hello                           # emulator → http://localhost:8888
+uv run scripts/snapshot.py hello --at 0 1 2 -o /tmp/hello.png  # render frames to PNG, then view it
+```
+
+### Pi (via `./deploy.sh`, SSH host alias `retropie`)
+
+| Command | What it does |
+|---|---|
+| `./deploy.sh` / `./deploy.sh run [args]` | rsync `src/` → `~/led-app/`, stop old process, start `sudo python3 -u -B main.py [args]` with nohup, print the first log lines |
+| `./deploy.sh --plugin hello --led-brightness 30` | same as `run`, with args |
+| `./deploy.sh logs [N]` | last N lines (journal if the service is active, else `~/led-app/run.log`) |
+| `./deploy.sh stop` | stop the dev process and the service (SIGTERM, panel is cleared) |
+| `./deploy.sh status` | process, service, `snd_bcm2835`, `vcgencmd get_throttled` (undervoltage!), temperature, load |
+| `./deploy.sh sync` | rsync only |
+| `./deploy.sh bootstrap` | **one-time**: copy prebuilt `rgbmatrix` package and BDF fonts into `~/led-app/vendor/` and test the import |
+| `./deploy.sh service-install` | install and enable `systemd/led-app.service`; args live in `/etc/default/led-app` (`LED_ARGS=...`) |
+| `./deploy.sh service-restart` | sync, then `systemctl restart led-app` |
+| `./deploy.sh service-remove` | disable and remove the unit |
+
+Env overrides: `LED_HOST` (default `retropie`), `LED_REMOTE_DIR` (`/home/pi/led-app`),
+`LED_MATRIX_SRC` (`/home/pi/projects/rpi-rgb-led-matrix`).
+
+Healthy start in the log looks like:
+```
+INFO ledpanel.preflight: preflight: snd_bcm2835 unloaded for this boot     (or "not loaded")
+INFO led-app: READY plugin=hello backend=hardware 64x64 mapping=regular slowdown=4 ...
+INFO ledpanel.runner: stats: 14.8 fps (target 15.0), render avg 31.2 ms, late frames 3   (every 60 s)
+```
+`backend=emulator` or `backend=headless` on the Pi means the bindings are not importable: run `bootstrap`.
+
+Use **dev mode** (`./deploy.sh run`) while iterating. The systemd service is for
+"stable, start on boot". Both stop each other, because only one process may drive the GPIO pins.
+
+## Hardware
+
+| | |
+|---|---|
+| Board | Raspberry Pi 1 **Model B Rev 2**: ARMv6, **single core**, 512 MB, 26-pin header, USB-attached Ethernet |
+| OS | Debian 10 buster (RetroPie image), Python **3.7.3**, Pillow **5.4.1** (system) |
+| Panel | Seengreat RGB Matrix **P3.0 64x64**, HUB75, **1/32 scan** (needs the **E** address line), 3 mm pitch, 192×192 mm |
+| Power | Panel needs its own **5 V / 4 A** supply (measured peak around 1.8 A with demo content). Never power it from the Pi. |
+| Wiring | Direct ribbon to the GPIO header, hzeller **`regular`** mapping (not an Adafruit HAT) |
+| Library | hzeller/rpi-rgb-led-matrix, prebuilt in `/home/pi/projects/rpi-rgb-led-matrix` |
+
+`regular` mapping pins for one chain (BCM numbers, physical pin in brackets):
+R1 11 [23], G1 27 [13], B1 7 [26], R2 8 [24], G2 9 [21], B2 10 [19],
+A 22 [15], B 23 [16], C 24 [18], D 25 [22], **E 15 [10]**, CLK 17 [11], LAT/STB 4 [7], OE 18 [12].
+E is on GPIO 15 (UART RXD), so the serial console must not use the UART.
+`regular-pi1` exists only for **Rev 1** boards (G1 on GPIO 21). Rev 2 uses `regular`.
+
+## Tuning the panel
+
+Defaults in `ledpanel/config.py` were **verified flicker-free by the user on 2026-12-08**
+with the `hello` plugin:
+
+```
+--led-gpio-mapping regular   --led-slowdown-gpio 4   --led-brightness 50
+hardware pulsing ON   --led-pwm-bits 8   --led-scan-mode 0 (progressive)
+--led-limit-refresh 100
+```
+
+Measured on 2026-12-08 with `hello` (15 fps target), first 10 s `stats:` line:
+
+| Setting | fps | render avg | Look |
+|---|---|---|---|
+| 11 bits, uncapped | 2.0 | 500 ms | no flicker |
+| 7 bits, uncapped | — | — | **Pi froze** |
+| 11 bits, 100 Hz, `SetPixel` hello | 6.0 | 159 ms | no flicker |
+| 11 bits, 100 Hz, Pillow + `SetImage` hello | 7.7 | 119 ms | no flicker |
+| 8 bits, 100 Hz, Pillow + `SetImage` hello | 12.9 | 72 ms | no flicker, no visible banding |
+| **8 bits, 100 Hz, precomputed `SetPixel` hello** (current) | **14.4** | **37 ms** | same |
+
+The CPU budget goes almost entirely to the refresh thread. The brightness pulses cost about
+32 rows × 2^bits × 130 ns per refresh, so each PWM bit doubles that. Plugin code is the
+second lever: precompute everything static in `setup()`, then pick the drawing path by how much
+of the panel changes (see "Python is slow on a Pi 1" below).
+
+**Never run without a refresh cap** (`--led-limit-refresh 0`). The library's refresh thread
+runs at high priority and busy-waits, and uncapped it takes the whole single core. Measured on
+2026-12-08 with `hello`: uncapped at 11 bits gave 2 fps (500 ms per render), and uncapped at
+7 bits **froze the whole Pi** (no log, even `sudo` hung, the Pi restarted). Capped at 100 Hz,
+11 bits gave 6 fps with the old `hello` and no flicker.
+
+The old weather-project settings (pulsing off, `pwm_bits=5`, `scan_mode=1`) **flickered**.
+Hardware pulsing is the key: it works because preflight unloads `snd_bcm2835`. Don't turn it
+off except for debugging (`--led-no-hardware-pulse`).
+
+All hzeller `--led-*` flags are accepted by `main.py` with the same names.
+
+The tuning procedure. Change one thing at a time and ask the user what they see:
+1. Garbled/shifted pixels or twitching lines → raise `--led-slowdown-gpio` (0..4).
+   hzeller says slow boards may even work with 0 or 1, but on this Pi 4 is the verified value.
+2. Choppy animation or poor `stats:` fps → first make the plugin cheaper (precompute in
+   `setup()`, pick `SetPixel` or `SetImage` by density). Then try fewer `--led-pwm-bits` *with* the cap,
+   or a lower cap (watch for flicker below about 100 Hz).
+3. Flicker → first check `snd_bcm2835` is unloaded (`./deploy.sh status`) and pulsing is on.
+4. Wrong colours (red/blue swapped) → `--led-rgb-sequence RBG` (or `GBR`, …).
+   Seengreat even ships a separate GBR panel variant.
+5. Panel stays dark despite a running process → `--led-panel-type FM6126A`, check the 5 V supply,
+   check `vcgencmd get_throttled` (`throttled=0x0` is good).
+6. Hardware smoke test without our code: on the Pi,
+   `cd ~/projects/rpi-rgb-led-matrix/examples-api-use && sudo ./demo -D 9 --led-no-hardware-pulse --led-rows=64 --led-cols=64`
+   (Seengreat's documented test command).
+
+## Learnings from the earlier projects (weather, word-clock) and the docs
+
+From the git history of `weather/` and `word-clock/`, plus the vendor docs:
+
+- **GPIO slowdown went back and forth.** The weather project started at 4, then tried
+  `slowdown=2, pwm_bits=7, pwm_lsb_nanoseconds=300, drop_privileges=False`
+  to "fix flickering". That made it worse and was reverted to plain 4. It then added `pwm_bits=5`
+  and `scan_mode=1` against "scan line twitching". The word-clock defaulted to 1 ("0-1 for Pi 1").
+  The four `led_matrix_*.py` scripts all used 4. **4 is verified** (2026-12-08).
+- **Hardware pulsing was the real flicker fix.** The weather project ran with
+  `disable_hardware_pulsing=True`, probably because the sound module was loaded at the time.
+  Seengreat's demo command also uses `--led-no-hardware-pulse`. That combination flickered on this
+  panel. With `snd_bcm2835` unloaded and pulsing on (library defaults otherwise), the panel is
+  flicker-free.
+- **The sound module comes back after every reboot**, because it is unloaded, not blacklisted.
+  The library refuses to start while it is loaded. That is why preflight exists.
+- **`isolcpus=3`** (Seengreat wiki, copied into the word-clock README) is **wrong for this Pi**.
+  The Pi 1 has one core, so there is no CPU 3. Don't add it.
+- Also disable **1-Wire** (`dtoverlay=w1-gpio`) and don't run anything else that uses GPIO
+  (pigpio etc.). Flicker sources per hzeller: ntp time jumps, cron, bluetooth daemons.
+- **Shutdown must be responsive.** The weather project slept up to 60 s and ignored
+  Ctrl-C and SIGTERM. Sleep in short chunks (the runner uses 0.25 s) and handle SIGTERM (systemd).
+- **Python 3.7.** The word-clock needed `from __future__ import annotations` for
+  `tuple[int, int, int]` hints. The same rule holds here.
+- **Fonts.** hzeller's BDF fonts lack reliable umlauts, and the word-clock code guessed glyph
+  sizes from file names. It ended up with its own 5x5 bitmap font. PIL's
+  `ImageFont.load_default()` is about 6x11 and overflowed the weather layout. Hence the
+  built-in 3x5 font in `ledpanel/font.py`. Use BDF via `rgbmatrix.graphics` from
+  `ctx.fonts_dir` when you need other sizes.
+- **Only redraw when something changes** (the word-clock redraws on minute change). For
+  static content, use a low `fps`.
+- **Cache network data** (weather: 15 min). The Pi 1 is slow, and its Ethernet hangs off USB.
+- **`SwapOnVSync` returns the next back buffer.** Always do `canvas = matrix.SwapOnVSync(canvas)`.
+  The canvas then has content from two frames ago, so clear it or overwrite it.
+- **Privilege drop.** After `RGBMatrix(...)` the process runs as user `daemon`. Files must be
+  opened before that, which is why `Plugin.setup()` runs *before* the matrix is created.
+  Avoid `drop_privileges=False`, which was tried and reverted in the weather project.
+- **Python is slow on a Pi 1.** hzeller quotes 30-40 % of a core for the refresh thread, but
+  that is for faster Pis. On this Pi 1 it takes everything unless capped (see "Tuning the panel").
+  Choose the drawing path by how much of the panel you draw each frame:
+  - **Sparse** (text, sprites, a few hundred pixels): `canvas.Clear()` (C) plus `SetPixel` over
+    coordinate lists **precomputed in `setup()`**. `hello` lights about 370 px (9 %) this way:
+    14.4 fps, 37 ms.
+  - **Dense or full-frame** (images, gradients, scrolling scenes): draw a PIL `Image("RGB")` and
+    `canvas.SetImage(img)`, which copies all 4,096 pixels natively. For `hello`'s sparse content the
+    fixed cost of clearing the image plus the full copy lost: 12.9 fps, 72 ms.
+  - Never compute glyphs or geometry per frame. The first `hello`, which did, took 159 ms at 11 bits.
+  - A full 64x64 frame via Python `SetPixel` (about 15,000 px/s) caps out at about 3 fps.
+- **Root is required.** Without root the library falls back to `/dev/gpiomem` with flicker and
+  colour degradation. `deploy.sh` and the unit run as root, and `-B` stops Python from writing
+  root-owned `__pycache__` directories into pi's tree (they would break `rsync --delete`).
+- **RetroPie image.** On 2026-12-08 EmulationStation, RetroArch and X were *not* running
+  (tty1 shows only a login prompt, load 0.3, 340 MB free). But **`serial-getty@ttyAMA0` was running**:
+  a login console on the UART, whose RX pin (GPIO 15) is the panel's E line. Disabling it is
+  pending the user's decision. Also running: `triggerhappy` and `cron` (both on hzeller's flicker
+  list), plus Samba and avahi.
+
+## Plugins
+
+See ARCHITECTURE.md → "Writing a plugin". Short version:
+
+```python
+# src/plugins/<name>/__init__.py
+from __future__ import annotations
+from ledpanel.plugin import Plugin, PluginContext
+
+class MyPlugin(Plugin):
+    name = "myplugin"
+    fps = 10.0
+    def setup(self, ctx: PluginContext) -> None:      # before matrix init: load files here
+        super().setup(ctx)
+    def render(self, canvas, t: float) -> None:        # draw one frame
+        canvas.Clear()
+        self.ctx.font.draw_text(canvas, 2, 2, "HI", (255, 0, 0))
+
+PLUGIN = MyPlugin
+```
+Add a test in `tests/` that renders on `HeadlessCanvas`, and check a PNG via
+`scripts/snapshot.py` before deploying.
+
+## References
+
+- Panel: https://seengreat.com/wiki/74/rgb-matrix-p3-0-64x64 (specs, Pi pin table, cautions);
+  demo repos https://github.com/seengreat (`RGB-Matrix-P3.0-64x64`, `RGB-Matrix-P3.0-64x64-GBR`).
+- Library: https://github.com/hzeller/rpi-rgb-led-matrix (README: flags, troubleshooting),
+  `bindings/python/README.md` (Python API, performance), `wiring.md` (mappings), `fonts/` (BDF),
+  `bindings/python/samples/` (`samplebase.py`, `runtext.py`, `image-scroller.py`, …).
+  On the Pi: `/home/pi/projects/rpi-rgb-led-matrix`.
+- Emulator: RGBMatrixEmulator (drop-in API, browser adapter on port 8888, config in
+  `emulator_config.json` written to the working directory).
+- Video: https://www.youtube.com/watch?v=7sL1TUR2JeM, "How to: Adafruit RGB Bonnet and P3 led
+  64x64 Matrix". It uses a Bonnet (mapping `adafruit-hat`, E jumper); our panel is wired
+  directly, hence `regular`.
+- Arduino walkthrough (German) with shapes, colours and current measurements for the same panel:
+  https://www.meine-schaltung.de/schaltung/soft/anzeige/formen_und_farben_mit_rgb_matrix_64x64/
+
+## Verified on the Pi (2026-12-08)
+
+- Python 3.7.3, and Pillow 5.4.1 is importable by the system `python3`.
+- The bindings are built in place: `~/projects/rpi-rgb-led-matrix/bindings/python/rgbmatrix/`
+  contains `core.cpython-37m-arm-linux-gnueabihf.so` and `graphics.cpython-37m-arm-linux-gnueabihf.so`.
+  `./deploy.sh bootstrap` copies this package.
+- The earlier example scripts are single files directly in `~/projects/rpi-rgb-led-matrix/`:
+  `led_matrix_demo.py`, `led_matrix_demo_enhanced.py`, `led_matrix_swiss_clock.py`,
+  `led_matrix_swiss_clock2.py`. Read them for reference only and never edit them.
+  All four set only `rows/cols=64`, `chain_length=1`, `parallel=1`, `hardware_mapping='regular'`,
+  **`gpio_slowdown=4`** and `brightness` 50-60. Everything else is library default: 11 PWM bits,
+  progressive scan and **hardware pulsing on**. That confirms `regular` plus slowdown 4 on this Pi.
+  Pulsing on and progressive scan were adopted from them. 11 bits was later lowered to 8, and the
+  100 Hz cap was added for CPU (see "Tuning the panel").
+- First hardware run (2026-12-08): `READY plugin=hello backend=hardware … hw_pulse=True`.
+- `canvas.SetImage(img)` (unsafe fast path) works with Pillow 5.4.1 and this bindings build.
+- Preflight in action: after a reboot `snd_bcm2835` was loaded again and was unloaded automatically.
+
+## Open questions
+
+- `hello` reaches 12.9 of 15 fps. 7 bits or a lighter plugin could close the gap; not needed yet.
+- Disable `serial-getty@ttyAMA0` and `triggerhappy`? (The user decides.) Is 1-Wire off?

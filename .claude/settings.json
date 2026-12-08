@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv run pytest:*)",
+      "Bash(uv run ruff:*)",
+      "Bash(uv run ty:*)",
+      "Bash(uv run src/main.py:*)",
+      "Bash(uv run python src/main.py:*)",
+      "Bash(uv run scripts/snapshot.py:*)",
+      "Bash(uv sync:*)"
+    ]
+  }
+}
