@@ -46,7 +46,8 @@ When it's stable, run it as a service (starts on boot, restarts on crash):
 ## Pi prerequisites
 
 - SSH host alias `retropie` with key-based login, and passwordless `sudo` for user `pi`.
-- rpi-rgb-led-matrix **already built** in `/home/pi/projects/rpi-rgb-led-matrix` (do not rebuild).
+- rpi-rgb-led-matrix **already built** in `/home/pi/projects/rgb-nobusy` (sleep-waiting build, the
+  standard) and `/home/pi/projects/rpi-rgb-led-matrix` (original). Do not rebuild casually: see AGENTS.md.
 - Onboard sound off: the app unloads `snd_bcm2835` on every start (it is not blacklisted).
 - 1-Wire disabled, serial console off (GPIO 15 is the panel's E line), separate 5 V / 4 A panel supply.
 

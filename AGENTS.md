@@ -23,9 +23,11 @@ foundation and `src/plugins/<name>/` holds the plugins. `hello` is the proof of 
      `ImageDraw.textbbox` or `ImageFont.getbbox` (use `textsize`), and no `Image.Resampling` (use `Image.NEAREST`).
      No other third-party packages and no venv, because the app runs under `sudo`.
    `ruff` (target `py37`) catches most syntax issues. Nothing on the Mac executes 3.7, so think about it.
-3. **Never rebuild the rpi-rgb-led-matrix bindings on the Pi.** They are already
-   built in `/home/pi/projects/rpi-rgb-led-matrix`. `./deploy.sh bootstrap` copies
-   them into `~/led-app/vendor/` (it takes seconds, while a rebuild takes a very long time on a Pi 1).
+3. **Don't rebuild the rpi-rgb-led-matrix bindings on the Pi** unless the user asks. The standard
+   build is `/home/pi/projects/rgb-nobusy` (a copy of the clone, built with sleep waiting, see
+   "Rebuilding the bindings"). `./deploy.sh bootstrap` copies it into `~/led-app/vendor/` in
+   seconds, while a rebuild takes a long time on a Pi 1. The original build in
+   `/home/pi/projects/rpi-rgb-led-matrix` stays untouched as the fallback.
 4. **Do not blacklist `snd_bcm2835` permanently.** The user decided against it.
    Preflight (`ledpanel/preflight.py`) and the systemd `ExecStartPre` unload it
    for the current boot instead.
@@ -61,7 +63,7 @@ uv run scripts/snapshot.py hello --at 0 1 2 -o /tmp/hello.png  # render frames t
 | `./deploy.sh stop` | stop the dev process and the service (SIGTERM, panel is cleared) |
 | `./deploy.sh status` | process, service, `snd_bcm2835`, `vcgencmd get_throttled` (undervoltage!), temperature, load |
 | `./deploy.sh sync` | rsync only |
-| `./deploy.sh bootstrap` | **one-time**: copy prebuilt `rgbmatrix` package and BDF fonts into `~/led-app/vendor/` and test the import |
+| `./deploy.sh bootstrap` | **one-time**: copy the prebuilt `rgbmatrix` package and BDF fonts from `LED_MATRIX_SRC` (default `~/projects/rgb-nobusy`) into `~/led-app/vendor/` and test the import |
 | `./deploy.sh service-install` | install and enable `systemd/led-app.service`; args live in `/etc/default/led-app` (`LED_ARGS=...`) |
 | `./deploy.sh service-restart` | sync, then `systemctl restart led-app` |
 | `./deploy.sh service-disable` | stop now and don't start on boot (unit stays installed) |
@@ -69,7 +71,8 @@ uv run scripts/snapshot.py hello --at 0 1 2 -o /tmp/hello.png  # render frames t
 | `./deploy.sh service-remove` | disable and remove the unit |
 
 Env overrides: `LED_HOST` (default `retropie`), `LED_REMOTE_DIR` (`/home/pi/led-app`),
-`LED_MATRIX_SRC` (`/home/pi/projects/rpi-rgb-led-matrix`).
+`LED_MATRIX_SRC` (`/home/pi/projects/rgb-nobusy`; set it to `/home/pi/projects/rpi-rgb-led-matrix`
+for the original busy-waiting build).
 
 Healthy start in the log looks like:
 ```
@@ -95,7 +98,7 @@ SSH. Re-enable with `./deploy.sh service-enable` only when the user asks.
 | Panel | Seengreat RGB Matrix **P3.0 64x64**, HUB75, **1/32 scan** (needs the **E** address line), 3 mm pitch, 192×192 mm |
 | Power | Panel needs its own **5 V / 4 A** supply (measured peak around 1.8 A with demo content). Never power it from the Pi. |
 | Wiring | Direct ribbon to the GPIO header, hzeller **`regular`** mapping (not an Adafruit HAT) |
-| Library | hzeller/rpi-rgb-led-matrix, prebuilt in `/home/pi/projects/rpi-rgb-led-matrix` |
+| Library | hzeller/rpi-rgb-led-matrix at `cb6ef3a` (2025-12-22). In use: `/home/pi/projects/rgb-nobusy` (sleep waiting). Original: `/home/pi/projects/rpi-rgb-led-matrix` |
 
 `regular` mapping pins for one chain (BCM numbers, physical pin in brackets):
 R1 11 [23], G1 27 [13], B1 7 [26], R2 8 [24], G2 9 [21], B2 10 [19],
@@ -144,7 +147,7 @@ second lever: precompute everything static in `setup()`, then pick the drawing p
 of the panel changes (see "Python is slow on a Pi 1" below).
 
 **Never run without a refresh cap** (`--led-limit-refresh 0`). The library's refresh thread
-runs at high priority and busy-waits, and uncapped it takes the whole single core. Measured on
+runs at high priority and, uncapped, refreshes nonstop and takes the whole single core. Measured on
 2026-12-08 with `hello`: uncapped at 11 bits gave 2 fps (500 ms per render), and uncapped at
 7 bits **froze the whole Pi** (no log, even `sudo` hung, the Pi restarted). Capped at 100 Hz,
 11 bits gave 6 fps with the old `hello` and no flicker.
@@ -169,6 +172,48 @@ The tuning procedure. Change one thing at a time and ask the user what they see:
 6. Hardware smoke test without our code: on the Pi,
    `cd ~/projects/rpi-rgb-led-matrix/examples-api-use && sudo ./demo -D 9 --led-no-hardware-pulse --led-rows=64 --led-cols=64`
    (Seengreat's documented test command).
+
+## Rebuilding the bindings
+
+**Sleep waiting is the standard since 2026-12-09.** With `--led-limit-refresh`, the library fills
+the rest of each refresh slot by busy waiting (`lib/led-matrix.cc`), unless it is built with
+`-DDISABLE_BUSY_WAITING`. The C++ flag `--led-no-busy-waiting` exists, but the Python binding has
+no option for it, so it needs a rebuild. hzeller's README says busy waiting makes single-core boards
+unresponsive. Measured with `santa3d` at slowdown 0 (60 s lines):
+
+| Build | render avg | late frames |
+|---|---|---|
+| busy waiting (original) | 21.4 ms | 0 |
+| sleep waiting (`rgb-nobusy`) | 21.2, then 20.7 ms | 2, then 0 |
+
+The difference is within noise: at 8 bits and slowdown 0 the refresh seems to use most of each
+10 ms slot, so there is little spinning left to save. Slowdown helped much more, because it shortens
+the refresh itself. The user kept the sleep-waiting build as the standard: it is not worse, and it
+should leave more CPU when a refresh is shorter. No new flicker was seen.
+
+**Don't `git pull` for a rebuild.** Upstream moved the Python bindings to scikit-build-core and
+CMake and now needs **Python ≥ 3.11 and CMake ≥ 3.22**, which won't build on buster with
+Python 3.7. Use the clone's commit `cb6ef3a` (2025-12-22), which still has the old Makefile build.
+
+Recipe as used on 2026-12-09. The user runs it in an SSH session on the Pi, never Claude:
+```bash
+# free RAM and add a temporary 1 GB swap file (512 MB is not enough for core.cpp)
+pgrep -a emulationstatio && pkill emulationstation
+sudo dd if=/dev/zero of=/var/swap-build bs=1M count=1024 status=progress
+sudo chmod 600 /var/swap-build && sudo mkswap /var/swap-build && sudo swapon /var/swap-build
+cd ~/projects && cp -a rpi-rgb-led-matrix rgb-nobusy && cd rgb-nobusy
+# python3 on the Pi has no setuptools: build with stdlib distutils instead
+sed -i 's/^from setuptools import setup, Extension/from distutils.core import setup, Extension/' bindings/python/setup.py
+find bindings/python/rgbmatrix -name '*.so' -delete; make -C lib clean
+# pass USER_DEFINES to BOTH steps: the Python build re-runs make in lib/, and lib/ rebuilds
+# whenever the compiler flags differ, which would silently drop the define
+nohup sh -c 'make -C lib USER_DEFINES=-DDISABLE_BUSY_WAITING && make -C bindings/python build PYTHON=/usr/bin/python3 USER_DEFINES=-DDISABLE_BUSY_WAITING && echo BUILD-OK' > ~/build-nobusy.log 2>&1 &
+# check, then remove the swap file
+grep -o DISABLE_BUSY_WAITING lib/compiler-flags
+sudo swapoff /var/swap-build && sudo rm /var/swap-build
+```
+Then run `./deploy.sh bootstrap` from the Mac. To go back to the original build, run
+`LED_MATRIX_SRC=/home/pi/projects/rpi-rgb-led-matrix ./deploy.sh bootstrap`.
 
 ## Learnings from the earlier projects (weather, word-clock) and the docs
 
@@ -289,7 +334,7 @@ Add a test in `tests/` that renders on `HeadlessCanvas`, and check a PNG via
 - Library: https://github.com/hzeller/rpi-rgb-led-matrix (README: flags, troubleshooting),
   `bindings/python/README.md` (Python API, performance), `wiring.md` (mappings), `fonts/` (BDF),
   `bindings/python/samples/` (`samplebase.py`, `runtext.py`, `image-scroller.py`, …).
-  On the Pi: `/home/pi/projects/rpi-rgb-led-matrix`.
+  On the Pi: `/home/pi/projects/rpi-rgb-led-matrix` (original) and `/home/pi/projects/rgb-nobusy` (in use).
 - Emulator: RGBMatrixEmulator (drop-in API, browser adapter on port 8888, config in
   `emulator_config.json` written to the working directory).
 - Video: https://www.youtube.com/watch?v=7sL1TUR2JeM, "How to: Adafruit RGB Bonnet and P3 led
@@ -303,15 +348,15 @@ Add a test in `tests/` that renders on `HeadlessCanvas`, and check a PNG via
 - Python 3.7.3, and Pillow 5.4.1 is importable by the system `python3`.
 - The bindings are built in place: `~/projects/rpi-rgb-led-matrix/bindings/python/rgbmatrix/`
   contains `core.cpython-37m-arm-linux-gnueabihf.so` and `graphics.cpython-37m-arm-linux-gnueabihf.so`.
-  `./deploy.sh bootstrap` copies this package.
+  Since 2026-12-09 `./deploy.sh bootstrap` copies the same package from `~/projects/rgb-nobusy` instead.
 - The earlier example scripts are single files directly in `~/projects/rpi-rgb-led-matrix/`:
   `led_matrix_demo.py`, `led_matrix_demo_enhanced.py`, `led_matrix_swiss_clock.py`,
   `led_matrix_swiss_clock2.py`. Read them for reference only and never edit them.
   All four set only `rows/cols=64`, `chain_length=1`, `parallel=1`, `hardware_mapping='regular'`,
   **`gpio_slowdown=4`** and `brightness` 50-60. Everything else is library default: 11 PWM bits,
   progressive scan and **hardware pulsing on**. That confirmed `regular` (and slowdown 4, since
-  lowered to 0) on this Pi. Pulsing on and progressive scan were adopted from them. 11 bits was later lowered to 8, and the
-  100 Hz cap was added for CPU (see "Tuning the panel").
+  lowered to 0) on this Pi. Pulsing on and progressive scan were adopted from them. 11 bits was
+  later lowered to 8, and the 100 Hz cap was added for CPU (see "Tuning the panel").
 - First hardware run (2026-12-08): `READY plugin=hello backend=hardware … hw_pulse=True`.
 - `canvas.SetImage(img)` (unsafe fast path) works with Pillow 5.4.1 and this bindings build.
 - Preflight in action: after a reboot `snd_bcm2835` was loaded again and was unloaded automatically.
@@ -319,11 +364,4 @@ Add a test in `tests/` that renders on `HeadlessCanvas`, and check a PNG via
 ## Open questions
 
 - `hello` reaches 14.4 of 15 fps, and `santa` and `santa3d` about 12 of 12. Would 7 bits buy headroom for busier plugins without visible banding? Not tested yet.
-- **Busy waiting.** With `--led-limit-refresh`, the library spins out the rest of each refresh slot
-  (`lib/led-matrix.cc`) unless built with `-DDISABLE_BUSY_WAITING` (`lib/Makefile`; the C++ flag
-  `--led-no-busy-waiting` exists, but the Python binding has no option for it, upstream as of
-  2026-12). hzeller's README: busy waiting "makes the system unresponsive" on single-core boards.
-  Sleeping might free a lot of CPU for `render()` (and SSH), but needs a rebuild of the bindings
-  (golden rule 3: user's call). Check first whether the Pi's clone has it:
-  `grep -n BUSY ~/projects/rpi-rgb-led-matrix/lib/Makefile`.
 - Is 1-Wire off? (`w1_gpio` was not flagged by preflight so far, which only warns when the module is loaded.)

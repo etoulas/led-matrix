@@ -19,7 +19,9 @@ set -euo pipefail
 
 HOST="${LED_HOST:-retropie}"
 REMOTE_DIR="${LED_REMOTE_DIR:-/home/pi/led-app}"
-MATRIX_SRC="${LED_MATRIX_SRC:-/home/pi/projects/rpi-rgb-led-matrix}"
+# rgb-nobusy: a copy of ~/projects/rpi-rgb-led-matrix built with -DDISABLE_BUSY_WAITING (2026-12-09).
+# The original clone still holds the older busy-waiting build: LED_MATRIX_SRC=... bootstrap to go back.
+MATRIX_SRC="${LED_MATRIX_SRC:-/home/pi/projects/rgb-nobusy}"
 SERVICE="led-app"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 # Regex that matches the app process but not the remote shell running this

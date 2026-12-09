@@ -8,7 +8,7 @@
  src/ ─────── ./deploy.sh (rsync over ssh) ───▶ /home/pi/led-app/
  tests/, scripts/ (dev only)                      main.py, ledpanel/, plugins/
  uv + RGBMatrixEmulator / headless                vendor/rgbmatrix  ◀─ copied once from
-                                                  vendor/fonts/*.bdf    ~/projects/rpi-rgb-led-matrix
+                                                  vendor/fonts/*.bdf    ~/projects/rgb-nobusy
                                                   run.log (dev mode) / journald (service)
 ```
 
