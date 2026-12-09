@@ -15,6 +15,22 @@ Plugins so far:
 - `santa3d`: the same team as a demo scene 3D dot-vector object, lit by the moon and banking
   around an orbit through falling 3D snow, above a dot floor, with a rainbow sine scroller.
   Options: `speed`, `reindeer` (1..7), `scene`, `text` (see `src/plugins/santa3d/__init__.py`).
+- `plasma`: demoscene sine plasma, travelling waves plus palette cycling.
+  Options: `mode`, `motion`, `speed`, `drift`.
+- `fire`: flames with rising sparks, a baked seamless loop. Options: `palette` (ember, blue, green).
+- `rain`: falling columns of tiny original glyphs. Options: `color` (green, amber, blue).
+- `life`: Game of Life with ageing colours and fading trails, reseeds itself. Options: `seed`, `density`.
+- `warp`: starfield with hyperspace bursts, or a neon tunnel flight. Options: `mode` (stars, tunnel).
+- `skyclock`: real sun, moon (with phase) and sky colour over hills, plus the time.
+  Options: `lat`, `lon`, `clock` (24, 12), `at`, `warp`.
+- `hourglass`: falling-sand hourglass timer that flips itself. Options: `minutes`, `loop`, `timer`.
+- `fractal`: Julia morph or Mandelbrot zoom, baked on the Mac by `scripts/bake_fractal.py`.
+  Options: `mode` (julia, mandel), `palette`, `cycle`.
+- `aquarium`: pixel-art fish, swaying seaweed and bubbles. Options: `fish`, `bubbles`, `speed`.
+- `pistats`: the Pi's CPU, temperature, load and memory as scrolling bar graphs.
+  Options: `metrics`, `interval`.
+
+Each plugin's docstring in `src/plugins/<name>/__init__.py` lists all options and its drawing cost.
 
 ## Workflow
 

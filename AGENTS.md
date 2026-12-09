@@ -167,7 +167,31 @@ Mac timings overstate it.
 `int(t * 8)` times per second at 12 fps, so some frames moved and some didn't (a 1-1-0 rhythm), and
 the user saw it as laggy. An even step on every frame looked smooth. Use `t` for slow schedules
 (palette changes, scene switches) and keep fine motion locked to frames, or make the rate a
-multiple of the fps.
+multiple of the fps. The same goes for baked animations: `fractal` first played 8 and 10 animation
+frames per second at 12 fps, so frames were held for 1 or 2 renders in turn. Hold each one for a
+whole number of renders instead.
+
+Measured on the Pi 1 on 2026-12-09/10 (slowdown 0, 8 bits, 100 Hz, 60 s lines, defaults unless
+noted). Every plugin was also checked by the user on the panel.
+
+| Plugin | fps | render avg | late frames / min | startup | Drawing path |
+|---|---|---|---|---|---|
+| `plasma` | 12.0 | 41.7 ms | 0 | 3.4 s | 3 `point` + 2 `add_modulo` + palette + `SetImage` |
+| `life` | 12.0 | 33 ms | 0-2 | 0.4 s | 6 masked pastes per generation + `SetImage` |
+| `aquarium` | 12.0 | 41 ms | 1-2 | 2.6 s | copy + 7 masked pastes + `SetImage` |
+| `warp` stars | 12.0 | 5.0 ms | 0 | **15.5 s** | baked `SetPixel` lists, ≤ 350 px |
+| `warp` tunnel | 12.0 | 25.6 ms | 0 | 2.4 s | baked RGB frames, `SetImage` |
+| `hourglass` (`minutes=1`) | 10.0 | 44 ms | 1 | 1.1 s | image updated in place + `SetImage` |
+| `skyclock` | 2.0 | 34 ms | 0 | 1.6 s | cached scene + `SetImage` + ≤ 24 `SetPixel` |
+| `pistats` | 2.0 | 51 ms | 0 | 0.4 s | rebuilt per sample + `SetImage` |
+| `fire` | 12.0 | 23.3 ms | 0-1 | **16.5 s** | baked RGB frames, `SetImage` |
+| `rain` | 12.0 | 24 ms | 0 | 4.9 s | baked RGB frames, `SetImage` |
+| `fractal` julia, `cycle=0` | 12.0 | 24.2 ms | 0 | 1.4 s | Mac-baked frames, `SetImage` |
+| `fractal` mandel, `cycle=1` | 12.0 | 31.2 ms | 0 | 1.0 s | palette rotation + `SetImage` |
+
+Baking in Python on the Pi ran slower than the "110x the Mac" rule for `warp` stars and `fire`
+(15-16 s). If startup matters, bake on the Mac and ship the frames, as `fractal` does
+(`scripts/bake_fractal.py`).
 
 The CPU budget goes almost entirely to the refresh thread. The brightness pulses cost about
 32 rows × 2^bits × 130 ns per refresh, so each PWM bit doubles that. Plugin code is the
