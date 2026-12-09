@@ -186,7 +186,7 @@ def test_hardware_pulse_flags(argv, disabled):
 
     cfg = config_from_args(main.parse_args(argv))
     assert cfg.disable_hardware_pulsing is disabled
-    assert (cfg.pwm_bits, cfg.scan_mode, cfg.gpio_slowdown) == (8, 0, 4)
+    assert (cfg.pwm_bits, cfg.scan_mode, cfg.gpio_slowdown) == (8, 0, 0)
     assert cfg.limit_refresh_rate_hz == 100
 
 

@@ -2,8 +2,8 @@
 
 Defaults were verified flicker-free on this exact hardware (Pi 1 Model B Rev 2 +
 Seengreat P3.0 64x64) on 2026-12-08: hardware pulsing on (possible because
-preflight unloads snd_bcm2835), 8 PWM bits, progressive scan, slowdown 4,
-refresh capped at 100 Hz.
+preflight unloads snd_bcm2835), 8 PWM bits, progressive scan, refresh capped
+at 100 Hz. GPIO slowdown 0 verified clean on 2026-12-09 (was 4).
 Tune from the command line; see AGENTS.md "Tuning the panel".
 """
 
@@ -20,7 +20,9 @@ class MatrixConfig:
     chain_length: int = 1
     parallel: int = 1  # the Pi 1's 26-pin header can drive one chain only
     hardware_mapping: str = "regular"  # Pi 1 Rev 2, panel wired directly
-    gpio_slowdown: int = 4
+    # A slow Pi 1 needs no slowdown. santa3d render avg 32 -> 20 ms going 4 -> 0, panel
+    # clean at 0, 1 and 2 (2026-12-09). Raise it if pixels garble or rows twitch.
+    gpio_slowdown: int = 0
     # Each bit doubles refresh cost. 11 bits: 7.7 fps, 8 bits: 12.9 fps for `hello`
     # at 100 Hz; 8 bits looks fine (no banding, no flicker), verified 2026-12-08.
     pwm_bits: int = 8
