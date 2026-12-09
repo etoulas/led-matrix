@@ -14,6 +14,8 @@ __pycache__/
 emulator_config.json
 *.png
 !docs/**/*.png
+# Plugin assets shipped to the Pi (e.g. fractal's Mac-baked sprite sheets)
+!src/plugins/**/*.png
 
 # OS / editor
 .DS_Store
