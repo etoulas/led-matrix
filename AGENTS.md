@@ -141,6 +141,34 @@ value at a time. The panel looked clean at 0, 1 and 2:
 (Rows 2/1/0 are first-10-s lines; slowdown 2's 60 s line was 27.3 ms, 0 late frames.)
 Slowdown is free CPU on this Pi: a faster refresh leaves more time for `render()`.
 
+Measured on 2026-12-09 with `plasma` (12 fps target, slowdown 0, full 64x64 frame each render,
+60 s lines):
+
+| Mode | fps | render avg | late frames |
+|---|---|---|---|
+| `baked`: bare `SetImage` of a pre-converted RGB image | 12.0 | **23.3 ms** | 0 |
+| `palette`: `putpalette()` + `convert("RGB")` + `SetImage` | 12.0 | **34.7 ms** | 0 |
+
+So a full-frame `SetImage` costs about 23 ms, and palette cycling (`ledpanel/palette.py`) adds
+about 11 ms. Runtime palette cycling fits at 12 fps but leaves little room. A plugin that also does
+other per-frame work should pre-convert its frames to RGB in `setup()` (`palette.bake_rgb_frames`).
+Baking 768 RGB frames took about 1 s on the Pi.
+
+**Smooth motion on 64 pixels: change values, don't move pixels.** Moving whole-pixel crops of a
+larger layer (38.7 ms) made the plasma visibly snap along a pixel grid. Bilinear sub-pixel
+`transform()` looked smooth but cost about 25 µs per call on the Mac, too much for the Pi. What
+worked is the classic demoscene plasma: 3 sine waves, each a pre-baked phase image, mapped per frame
+through a rotated 256-entry sine table with `point()` and summed with `add_modulo`. Each pixel's value
+changes a little per frame, so the motion is smooth. Measured: **41.7 ms**, 12.0 fps, 0 late frames.
+Note: modern Pillow's `point()` rounds the table in Python (about 10 µs on the Mac); 5.4.1 doesn't, so
+Mac timings overstate it.
+
+**Step motion per rendered frame, not by `t`.** The first `plasma` advanced its palette
+`int(t * 8)` times per second at 12 fps, so some frames moved and some didn't (a 1-1-0 rhythm), and
+the user saw it as laggy. An even step on every frame looked smooth. Use `t` for slow schedules
+(palette changes, scene switches) and keep fine motion locked to frames, or make the rate a
+multiple of the fps.
+
 The CPU budget goes almost entirely to the refresh thread. The brightness pulses cost about
 32 rows × 2^bits × 130 ns per refresh, so each PWM bit doubles that. Plugin code is the
 second lever: precompute everything static in `setup()`, then pick the drawing path by how much
