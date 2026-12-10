@@ -26,6 +26,8 @@ Plugins so far:
 - `hourglass`: falling-sand hourglass timer that flips itself. Options: `minutes`, `loop`, `timer`.
 - `fractal`: Julia morph or Mandelbrot zoom, baked on the Mac by `scripts/bake_fractal.py`.
   Options: `mode` (julia, mandel), `palette`, `cycle`.
+- `pelican`: a 3D pelican riding a bicycle down a road at sunset, raymarched on the Mac by
+  `scripts/bake_pelican.py` into a seamless 16 s loop. No options.
 - `aquarium`: pixel-art fish, swaying seaweed and bubbles. Options: `fish`, `bubbles`, `speed`.
 - `pistats`: the Pi's CPU, temperature, load and memory as scrolling bar graphs.
   Options: `metrics`, `interval`.

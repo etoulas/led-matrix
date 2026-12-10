@@ -188,10 +188,17 @@ noted). Every plugin was also checked by the user on the panel.
 | `rain` | 12.0 | 24 ms | 0 | 4.9 s | baked RGB frames, `SetImage` |
 | `fractal` julia, `cycle=0` | 12.0 | 24.2 ms | 0 | 1.4 s | Mac-baked frames, `SetImage` |
 | `fractal` mandel, `cycle=1` | 12.0 | 31.2 ms | 0 | 1.0 s | palette rotation + `SetImage` |
+| `pelican` | 12.0 | 20.6 ms | 0-1 | 1.0 s | Mac-raymarched RGB frames, `SetImage` |
 
 Baking in Python on the Pi ran slower than the "110x the Mac" rule for `warp` stars and `fire`
 (15-16 s). If startup matters, bake on the Mac and ship the frames, as `fractal` does
-(`scripts/bake_fractal.py`).
+(`scripts/bake_fractal.py`), or `pelican`, whose 3D scene is raymarched by `scripts/bake_pelican.py`.
+
+**The panel shows backgrounds much brighter than a screen does.** `pelican`'s sky and road looked
+right in the PNG snapshot but too bright on the panel, and the rider got lost against them. Scaling
+the background to about half (sky 45 %, ground 50 %) and leaving the subject at full brightness fixed it
+(2026-12-10). A low light behind the subject also threw its shadow towards the camera, where it showed
+as a dark band below the bike. A light almost straight overhead keeps the shadow under the wheels.
 
 The CPU budget goes almost entirely to the refresh thread. The brightness pulses cost about
 32 rows × 2^bits × 130 ns per refresh, so each PWM bit doubles that. Plugin code is the
